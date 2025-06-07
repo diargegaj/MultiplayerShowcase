@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import type { WebSocketMessage, Player, GameRoom } from '@shared/schema';
+import type { WebSocketMessage, Player, GameRoom, Food } from '@shared/schema';
 
 interface GameState {
   players: Player[];

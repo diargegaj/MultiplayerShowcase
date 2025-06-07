@@ -129,10 +129,17 @@ export class MemStorage implements IStorage {
     }
   }
 
-  async updatePlayerScore(playerId: number, score: number): Promise<void> {
+  async updatePlayerStats(playerId: number, size: number, mass: number, score: number): Promise<void> {
     const player = this.players.get(playerId);
     if (player) {
-      this.players.set(playerId, { ...player, score });
+      this.players.set(playerId, { ...player, size, mass, score });
+    }
+  }
+
+  async setPlayerAlive(playerId: number, isAlive: boolean): Promise<void> {
+    const player = this.players.get(playerId);
+    if (player) {
+      this.players.set(playerId, { ...player, isAlive });
     }
   }
 
@@ -145,6 +152,65 @@ export class MemStorage implements IStorage {
 
   async removePlayer(playerId: number): Promise<void> {
     this.players.delete(playerId);
+  }
+
+  async respawnPlayer(playerId: number, x: number, y: number): Promise<void> {
+    const player = this.players.get(playerId);
+    if (player) {
+      this.players.set(playerId, { 
+        ...player, 
+        x, 
+        y, 
+        size: 20, 
+        mass: 100, 
+        score: 0, 
+        isAlive: true 
+      });
+    }
+  }
+
+  async createFood(insertFood: InsertFood): Promise<Food> {
+    const id = this.currentFoodId++;
+    const food: Food = { 
+      ...insertFood, 
+      id,
+      size: insertFood.size || 5,
+      value: insertFood.value || 1,
+    };
+    this.food.set(id, food);
+    return food;
+  }
+
+  async getFood(id: number): Promise<Food | undefined> {
+    return this.food.get(id);
+  }
+
+  async getFoodByRoom(roomId: number): Promise<Food[]> {
+    return Array.from(this.food.values()).filter(
+      (food) => food.roomId === roomId,
+    );
+  }
+
+  async removeFood(foodId: number): Promise<void> {
+    this.food.delete(foodId);
+  }
+
+  async spawnRandomFood(roomId: number, count: number): Promise<Food[]> {
+    const foods: Food[] = [];
+    const colors = ['#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFEAA7', '#DDA0DD', '#98D8C8', '#F7DC6F'];
+    
+    for (let i = 0; i < count; i++) {
+      const food = await this.createFood({
+        roomId,
+        x: Math.random() * 1200 + 100,
+        y: Math.random() * 700 + 100,
+        size: Math.random() * 3 + 3,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        value: Math.floor(Math.random() * 3) + 1,
+      });
+      foods.push(food);
+    }
+    return foods;
   }
 
   async createChatMessage(insertMessage: InsertChatMessage): Promise<ChatMessage> {

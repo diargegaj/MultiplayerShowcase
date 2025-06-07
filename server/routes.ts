@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
-import { insertPlayerSchema, insertChatMessageSchema, type WebSocketMessage, type Player } from "@shared/schema";
+import { insertPlayerSchema, insertChatMessageSchema, type WebSocketMessage, type Player, type Food } from "@shared/schema";
 import { z } from "zod";
 
 interface GameWebSocket extends WebSocket {
@@ -13,16 +13,112 @@ interface GameWebSocket extends WebSocket {
 const connectedClients = new Map<number, GameWebSocket>();
 const playerColors = ['#6366F1', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#06B6D4'];
 
+// Game constants
+const WORLD_WIDTH = 1400;
+const WORLD_HEIGHT = 900;
+const MIN_PLAYER_SIZE = 15;
+const MAX_PLAYER_SIZE = 100;
+
 function generateRoomCode(): string {
   return 'GAME-' + Math.random().toString(36).substring(2, 8).toUpperCase();
 }
 
 function broadcastToRoom(roomId: number, message: WebSocketMessage, excludePlayerId?: number) {
-  for (const [playerId, ws] of connectedClients.entries()) {
+  connectedClients.forEach((ws, playerId) => {
     if (ws.roomId === roomId && playerId !== excludePlayerId && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify(message));
     }
-  }
+  });
+}
+
+function checkCollisions(roomId: number) {
+  const players = Array.from(connectedClients.values())
+    .filter(ws => ws.roomId === roomId && ws.playerId)
+    .map(ws => ws.playerId!);
+  
+  players.forEach(async (playerId) => {
+    const player = await storage.getPlayer(playerId);
+    if (!player || !player.isAlive) return;
+
+    // Check food collisions
+    const roomFood = await storage.getFoodByRoom(roomId);
+    roomFood.forEach(async (food) => {
+      const distance = Math.sqrt(
+        Math.pow(player.x - food.x, 2) + Math.pow(player.y - food.y, 2)
+      );
+      
+      if (distance < player.size / 2 + food.size / 2) {
+        // Player ate food
+        const newMass = player.mass + food.value * 2;
+        const newSize = Math.min(MAX_PLAYER_SIZE, Math.sqrt(newMass / Math.PI) * 2);
+        const newScore = player.score + food.value;
+        
+        await storage.updatePlayerStats(playerId, newSize, newMass, newScore);
+        await storage.removeFood(food.id);
+        
+        broadcastToRoom(roomId, {
+          type: 'playerGrew',
+          playerId,
+          size: newSize,
+          mass: newMass,
+          score: newScore
+        });
+        
+        broadcastToRoom(roomId, {
+          type: 'foodEaten',
+          foodId: food.id,
+          playerId
+        });
+        
+        // Spawn new food to maintain count
+        await storage.spawnRandomFood(roomId, 1);
+        const newFood = await storage.getFoodByRoom(roomId);
+        broadcastToRoom(roomId, {
+          type: 'foodSpawned',
+          food: newFood.slice(-1)
+        });
+      }
+    });
+
+    // Check player vs player collisions
+    for (const otherPlayerId of players) {
+      if (otherPlayerId === playerId) continue;
+      
+      const otherPlayer = await storage.getPlayer(otherPlayerId);
+      if (!otherPlayer || !otherPlayer.isAlive) continue;
+      
+      const distance = Math.sqrt(
+        Math.pow(player.x - otherPlayer.x, 2) + Math.pow(player.y - otherPlayer.y, 2)
+      );
+      
+      if (distance < Math.max(player.size, otherPlayer.size) / 2) {
+        // Larger player eats smaller player
+        if (player.size > otherPlayer.size * 1.2) {
+          const massGain = otherPlayer.mass * 0.8;
+          const newMass = player.mass + massGain;
+          const newSize = Math.min(MAX_PLAYER_SIZE, Math.sqrt(newMass / Math.PI) * 2);
+          const newScore = player.score + otherPlayer.score + 10;
+          
+          await storage.updatePlayerStats(playerId, newSize, newMass, newScore);
+          await storage.setPlayerAlive(otherPlayerId, false);
+          
+          broadcastToRoom(roomId, {
+            type: 'playerGrew',
+            playerId,
+            size: newSize,
+            mass: newMass,
+            score: newScore
+          });
+          
+          broadcastToRoom(roomId, {
+            type: 'playerDied',
+            playerId: otherPlayerId,
+            killedBy: playerId
+          });
+        }
+      }
+    }
+  });
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -31,10 +127,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Create default game room
   const defaultRoom = await storage.createGameRoom({
     code: generateRoomCode(),
-    name: "Default Game Room",
-    maxPlayers: 4,
+    name: "Agar.io Arena",
+    maxPlayers: 10,
     isActive: true,
   });
+
+  // Spawn initial food
+  await storage.spawnRandomFood(defaultRoom.id, 200);
+
+  // Game loop for collision detection
+  setInterval(() => {
+    checkCollisions(defaultRoom.id);
+  }, 100);
 
   // WebSocket server
   const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
@@ -76,11 +180,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 username,
                 roomId: room.id,
                 color: playerColors[colorIndex],
-                x: 200 + Math.random() * 300,
-                y: 150 + Math.random() * 200,
+                x: Math.random() * (WORLD_WIDTH - 200) + 100,
+                y: Math.random() * (WORLD_HEIGHT - 200) + 100,
+                size: MIN_PLAYER_SIZE,
+                mass: 100,
                 score: 0,
                 isHost: existingPlayers.length === 0,
                 isConnected: true,
+                isAlive: true,
               });
 
               ws.playerId = player.id;
@@ -89,9 +196,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
               // Send game state to new player
               const allPlayers = await storage.getPlayersByRoom(room.id);
+              const roomFood = await storage.getFoodByRoom(room.id);
               ws.send(JSON.stringify({
                 type: 'gameState',
                 players: allPlayers,
+                food: roomFood,
                 room,
                 currentPlayerId: player.id,
               }));
@@ -112,20 +221,60 @@ export async function registerRoutes(app: Express): Promise<Server> {
             try {
               if (!ws.playerId) return;
               
+              const player = await storage.getPlayer(ws.playerId);
+              if (!player || !player.isAlive) return;
+              
               const { x, y } = message;
-              await storage.updatePlayerPosition(ws.playerId, x, y);
+              
+              // Apply speed based on size (bigger = slower)
+              const maxSpeed = Math.max(1, 15 - (player.size - MIN_PLAYER_SIZE) * 0.2);
+              const deltaX = Math.max(-maxSpeed, Math.min(maxSpeed, x - player.x));
+              const deltaY = Math.max(-maxSpeed, Math.min(maxSpeed, y - player.y));
+              
+              const newX = Math.max(player.size/2, Math.min(WORLD_WIDTH - player.size/2, player.x + deltaX));
+              const newY = Math.max(player.size/2, Math.min(WORLD_HEIGHT - player.size/2, player.y + deltaY));
+              
+              await storage.updatePlayerPosition(ws.playerId, newX, newY);
               
               // Broadcast movement to other players
               if (ws.roomId) {
                 broadcastToRoom(ws.roomId, {
                   type: 'playerMoved',
                   playerId: ws.playerId,
-                  x,
-                  y,
+                  x: newX,
+                  y: newY,
                 }, ws.playerId);
               }
             } catch (error) {
               console.error('Error in playerMove:', error);
+            }
+            break;
+
+          case 'respawn':
+            try {
+              if (!ws.playerId || !ws.roomId) return;
+              
+              const x = Math.random() * (WORLD_WIDTH - 200) + 100;
+              const y = Math.random() * (WORLD_HEIGHT - 200) + 100;
+              
+              await storage.respawnPlayer(ws.playerId, x, y);
+              const respawnedPlayer = await storage.getPlayer(ws.playerId);
+              
+              if (respawnedPlayer) {
+                // Send respawn confirmation to player
+                ws.send(JSON.stringify({
+                  type: 'playerRespawned',
+                  player: respawnedPlayer,
+                }));
+                
+                // Broadcast to others
+                broadcastToRoom(ws.roomId, {
+                  type: 'playerRespawned',
+                  player: respawnedPlayer,
+                }, ws.playerId);
+              }
+            } catch (error) {
+              console.error('Error in respawn:', error);
             }
             break;
 
