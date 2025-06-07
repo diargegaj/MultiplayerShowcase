@@ -19,6 +19,7 @@ export default function Game() {
     joinGame,
     movePlayer,
     sendChatMessage,
+    respawnPlayer,
   } = useWebSocket();
 
   const [showJoinDialog, setShowJoinDialog] = useState(true);
@@ -119,7 +120,7 @@ export default function Game() {
       {/* Top Bar */}
       <header className="bg-game-panel border-b border-gray-600 px-6 py-4 flex items-center justify-between">
         <div className="flex items-center space-x-4">
-          <h1 className="text-2xl font-bold text-white">Multiplayer Game Demo</h1>
+          <h1 className="text-2xl font-bold text-white">Agar.io Clone</h1>
           <div className="flex items-center space-x-2">
             <div className={`w-3 h-3 rounded-full animate-pulse ${status.color}`}></div>
             <span className="text-sm text-gray-300">{status.text}</span>
@@ -146,12 +147,14 @@ export default function Game() {
         <main className="flex-1 relative">
           <GameCanvas
             players={gameState.players}
+            food={gameState.food}
             currentPlayerId={gameState.currentPlayerId}
             onPlayerMove={movePlayer}
+            onRespawn={respawnPlayer}
           />
           <GameOverlay
             currentPlayerScore={currentPlayer?.score || 0}
-            playersCount={gameState.players.length}
+            playersCount={gameState.players.filter(p => p.isAlive).length}
             gameTime={gameTime}
           />
         </main>
@@ -178,16 +181,14 @@ export default function Game() {
             <div className="flex items-center space-x-3">
               <span className="text-sm font-medium text-gray-300">Controls:</span>
               <div className="flex items-center space-x-2">
-                <div className="bg-gray-700 px-2 py-1 rounded text-xs font-mono">WASD</div>
-                <span className="text-xs text-gray-400">or</span>
-                <div className="bg-gray-700 px-2 py-1 rounded text-xs font-mono">Arrow Keys</div>
+                <div className="bg-gray-700 px-2 py-1 rounded text-xs font-mono">MOUSE</div>
                 <span className="text-xs text-gray-400">to move</span>
               </div>
             </div>
             
             <div className="flex items-center space-x-3">
               <div className="bg-gray-700 px-2 py-1 rounded text-xs font-mono">SPACE</div>
-              <span className="text-xs text-gray-400">to interact</span>
+              <span className="text-xs text-gray-400">to respawn when dead</span>
             </div>
           </div>
 

@@ -96,11 +96,11 @@ export function GameCanvas({ players, food, currentPlayerId, onPlayerMove, onRes
   return (
     <div 
       ref={canvasRef}
-      className="w-full h-full relative overflow-hidden bg-gradient-to-br from-slate-800 to-slate-900"
+      className="w-full h-full relative overflow-hidden bg-gradient-to-br from-slate-800 via-slate-700 to-slate-900 cursor-crosshair"
     >
       {/* Grid Background */}
       <div 
-        className="absolute inset-0 opacity-10" 
+        className="absolute inset-0 opacity-5" 
         style={{
           backgroundImage: `
             repeating-linear-gradient(0deg, transparent, transparent 49px, #ffffff 50px),
@@ -110,47 +110,77 @@ export function GameCanvas({ players, food, currentPlayerId, onPlayerMove, onRes
         }}
       />
 
+      {/* Food Particles */}
+      {food.map((foodItem) => (
+        <div
+          key={foodItem.id}
+          className="absolute rounded-full shadow-md transition-all duration-200"
+          style={{
+            left: `${foodItem.x - foodItem.size/2}px`,
+            top: `${foodItem.y - foodItem.size/2}px`,
+            width: `${foodItem.size}px`,
+            height: `${foodItem.size}px`,
+            backgroundColor: foodItem.color,
+            boxShadow: `0 0 ${foodItem.size}px ${foodItem.color}40`,
+          }}
+        />
+      ))}
+
       {/* Players */}
-      {players.map((player) => (
+      {players.filter(player => player.isAlive).map((player) => (
         <div
           key={player.id}
-          className="absolute w-12 h-12 rounded-full border-4 border-white shadow-lg transform transition-transform duration-100 ease-out"
+          className="absolute rounded-full border-2 border-white shadow-xl transform transition-all duration-150 ease-out flex items-center justify-center"
           style={{
-            left: `${player.x}px`,
-            top: `${player.y}px`,
+            left: `${player.x - player.size/2}px`,
+            top: `${player.y - player.size/2}px`,
+            width: `${player.size}px`,
+            height: `${player.size}px`,
             backgroundColor: player.color,
+            borderWidth: `${Math.max(2, player.size * 0.05)}px`,
+            boxShadow: `0 0 ${player.size * 0.3}px ${player.color}60`,
+            background: `radial-gradient(circle at 30% 30%, ${player.color}dd, ${player.color}99, ${player.color})`
           }}
         >
-          <div className="absolute -top-8 left-1/2 transform -translate-x-1/2 text-xs font-semibold text-white px-2 py-1 rounded whitespace-nowrap"
-               style={{ backgroundColor: player.color }}>
+          <div 
+            className="absolute -top-6 left-1/2 transform -translate-x-1/2 text-xs font-bold text-white px-2 py-1 rounded-full whitespace-nowrap bg-black bg-opacity-60"
+            style={{ fontSize: `${Math.max(10, player.size * 0.15)}px` }}
+          >
             {player.id === currentPlayerId ? 'You' : player.username}
-            {player.isHost && <span className="ml-1 text-xs">👑</span>}
+            {player.isHost && <span className="ml-1">👑</span>}
           </div>
           <div 
-            className="w-full h-full rounded-full flex items-center justify-center"
-            style={{
-              background: `linear-gradient(135deg, ${player.color}cc, ${player.color})`
-            }}
+            className="text-white font-bold text-center leading-none"
+            style={{ fontSize: `${Math.max(8, player.size * 0.12)}px` }}
           >
-            <i className="fas fa-user text-white text-lg"></i>
+            {Math.round(player.mass)}
           </div>
         </div>
       ))}
 
-      {/* Game Objects */}
-      <div className="absolute w-8 h-8 bg-purple-500 rounded-full shadow-lg animate-pulse" 
-           style={{ left: '500px', top: '100px' }}>
-        <div className="w-full h-full rounded-full bg-gradient-to-br from-purple-400 to-purple-600 flex items-center justify-center">
-          <i className="fas fa-star text-white text-sm"></i>
+      {/* Death Screen */}
+      {isPlayerDead && (
+        <div className="absolute inset-0 bg-black bg-opacity-80 flex items-center justify-center">
+          <div className="text-center text-white">
+            <h2 className="text-4xl font-bold mb-4 text-red-400">You Died!</h2>
+            <p className="text-xl mb-2">Final Score: {currentPlayer?.score || 0}</p>
+            <p className="text-lg mb-6">Mass: {currentPlayer?.mass || 0}</p>
+            <p className="text-gray-300 mb-4">Press SPACE to respawn</p>
+            <div className="animate-bounce text-3xl">⚰️</div>
+          </div>
         </div>
-      </div>
-      
-      <div className="absolute w-8 h-8 bg-pink-500 rounded-full shadow-lg animate-pulse" 
-           style={{ left: '150px', top: '400px' }}>
-        <div className="w-full h-full rounded-full bg-gradient-to-br from-pink-400 to-pink-600 flex items-center justify-center">
-          <i className="fas fa-gem text-white text-sm"></i>
-        </div>
-      </div>
+      )}
+
+      {/* Mouse indicator for current player */}
+      {currentPlayer && currentPlayer.isAlive && (
+        <div 
+          className="absolute w-2 h-2 bg-white rounded-full opacity-50 pointer-events-none transform -translate-x-1 -translate-y-1"
+          style={{
+            left: `${mousePos.x}px`,
+            top: `${mousePos.y}px`,
+          }}
+        />
+      )}
     </div>
   );
 }
