@@ -3,6 +3,7 @@ import type { WebSocketMessage, Player, GameRoom, Food } from '@shared/schema';
 
 interface GameState {
   players: Player[];
+  food: Food[];
   room: GameRoom | null;
   currentPlayerId: number | null;
   connected: boolean;
@@ -21,6 +22,7 @@ export function useWebSocket() {
   const wsRef = useRef<WebSocket | null>(null);
   const [gameState, setGameState] = useState<GameState>({
     players: [],
+    food: [],
     room: null,
     currentPlayerId: null,
     connected: false,
@@ -61,6 +63,7 @@ export function useWebSocket() {
             setGameState(prev => ({
               ...prev,
               players: message.players,
+              food: message.food,
               room: message.room,
               currentPlayerId: (message as any).currentPlayerId,
             }));
@@ -88,6 +91,53 @@ export function useWebSocket() {
                   ? { ...p, x: message.x, y: message.y }
                   : p
               ),
+            }));
+            break;
+
+          case 'playerGrew':
+            setGameState(prev => ({
+              ...prev,
+              players: prev.players.map(p => 
+                p.id === message.playerId 
+                  ? { ...p, size: message.size, mass: message.mass, score: message.score }
+                  : p
+              ),
+            }));
+            break;
+
+          case 'playerDied':
+            setGameState(prev => ({
+              ...prev,
+              players: prev.players.map(p => 
+                p.id === message.playerId 
+                  ? { ...p, isAlive: false }
+                  : p
+              ),
+            }));
+            break;
+
+          case 'playerRespawned':
+            setGameState(prev => ({
+              ...prev,
+              players: prev.players.map(p => 
+                p.id === message.player.id 
+                  ? message.player
+                  : p
+              ),
+            }));
+            break;
+
+          case 'foodSpawned':
+            setGameState(prev => ({
+              ...prev,
+              food: [...prev.food, ...message.food],
+            }));
+            break;
+
+          case 'foodEaten':
+            setGameState(prev => ({
+              ...prev,
+              food: prev.food.filter(f => f.id !== message.foodId),
             }));
             break;
 
@@ -180,6 +230,14 @@ export function useWebSocket() {
     }
   }, []);
 
+  const respawnPlayer = useCallback(() => {
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({
+        type: 'respawn',
+      }));
+    }
+  }, []);
+
   useEffect(() => {
     // Measure latency
     const interval = setInterval(() => {
@@ -208,5 +266,6 @@ export function useWebSocket() {
     joinGame,
     movePlayer,
     sendChatMessage,
+    respawnPlayer,
   };
 }

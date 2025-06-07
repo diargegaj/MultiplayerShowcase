@@ -1,21 +1,40 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Player } from '@shared/schema';
+import type { Player, Food } from '@shared/schema';
 
 interface GameCanvasProps {
   players: Player[];
+  food: Food[];
   currentPlayerId: number | null;
   onPlayerMove: (x: number, y: number) => void;
+  onRespawn?: () => void;
 }
 
-export function GameCanvas({ players, currentPlayerId, onPlayerMove }: GameCanvasProps) {
+export function GameCanvas({ players, food, currentPlayerId, onPlayerMove, onRespawn }: GameCanvasProps) {
   const canvasRef = useRef<HTMLDivElement>(null);
   const [keys, setKeys] = useState<Record<string, boolean>>({});
+  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   const animationRef = useRef<number>();
 
   const currentPlayer = players.find(p => p.id === currentPlayerId);
+  const isPlayerDead = currentPlayer && !currentPlayer.isAlive;
 
   useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      if (canvasRef.current) {
+        const rect = canvasRef.current.getBoundingClientRect();
+        setMousePos({
+          x: e.clientX - rect.left,
+          y: e.clientY - rect.top,
+        });
+      }
+    };
+
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === ' ' && isPlayerDead) {
+        e.preventDefault();
+        onRespawn?.();
+        return;
+      }
       setKeys(prev => ({ ...prev, [e.key.toLowerCase()]: true }));
     };
 
@@ -23,50 +42,56 @@ export function GameCanvas({ players, currentPlayerId, onPlayerMove }: GameCanva
       setKeys(prev => ({ ...prev, [e.key.toLowerCase()]: false }));
     };
 
+    window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
 
     return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, []);
+  }, [isPlayerDead, onRespawn]);
 
   useEffect(() => {
-    if (!currentPlayer) return;
+    if (!currentPlayer || !currentPlayer.isAlive) return;
 
     const updatePosition = () => {
-      const speed = 5;
       const player = players.find(p => p.id === currentPlayerId);
-      if (!player) return;
+      if (!player || !player.isAlive) return;
 
-      let newX = player.x;
-      let newY = player.y;
-
-      if (keys['w'] || keys['arrowup']) newY = Math.max(0, newY - speed);
-      if (keys['s'] || keys['arrowdown']) newY = Math.min(500, newY + speed);
-      if (keys['a'] || keys['arrowleft']) newX = Math.max(0, newX - speed);
-      if (keys['d'] || keys['arrowright']) newX = Math.min(800, newX + speed);
-
-      if (newX !== player.x || newY !== player.y) {
+      // Calculate direction towards mouse
+      const centerX = 700; // Canvas center
+      const centerY = 450;
+      const targetX = mousePos.x;
+      const targetY = mousePos.y;
+      
+      const deltaX = targetX - centerX;
+      const deltaY = targetY - centerY;
+      const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+      
+      if (distance > 10) { // Only move if mouse is away from center
+        const maxSpeed = Math.max(2, 8 - (player.size - 15) * 0.1); // Slower when bigger
+        const normalizedX = deltaX / distance;
+        const normalizedY = deltaY / distance;
+        
+        const newX = player.x + normalizedX * maxSpeed;
+        const newY = player.y + normalizedY * maxSpeed;
+        
         onPlayerMove(newX, newY);
       }
 
-      if (Object.values(keys).some(Boolean)) {
-        animationRef.current = requestAnimationFrame(updatePosition);
-      }
+      animationRef.current = requestAnimationFrame(updatePosition);
     };
 
-    if (Object.values(keys).some(Boolean)) {
-      animationRef.current = requestAnimationFrame(updatePosition);
-    }
+    animationRef.current = requestAnimationFrame(updatePosition);
 
     return () => {
       if (animationRef.current) {
         cancelAnimationFrame(animationRef.current);
       }
     };
-  }, [keys, players, currentPlayerId, onPlayerMove]);
+  }, [currentPlayer, players, currentPlayerId, onPlayerMove, mousePos]);
 
   return (
     <div 
