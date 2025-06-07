@@ -14,6 +14,8 @@ export function GameCanvas({ players, food, currentPlayerId, onPlayerMove, onRes
   const [keys, setKeys] = useState<Record<string, boolean>>({});
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   const animationRef = useRef<number>();
+  const lastTimeRef = useRef<number>(0);
+  const lastNetworkUpdateRef = useRef<number>(0);
 
   const currentPlayer = players.find(p => p.id === currentPlayerId);
   const isPlayerDead = currentPlayer && !currentPlayer.isAlive;
@@ -56,11 +58,15 @@ export function GameCanvas({ players, food, currentPlayerId, onPlayerMove, onRes
   useEffect(() => {
     if (!currentPlayer || !currentPlayer.isAlive) return;
 
-    const updatePosition = () => {
+    const updatePosition = (currentTime: number) => {
       const player = players.find(p => p.id === currentPlayerId);
       if (!player || !player.isAlive) return;
 
       if (!canvasRef.current) return;
+      
+      // Calculate delta time for smooth movement
+      const deltaTime = lastTimeRef.current ? (currentTime - lastTimeRef.current) / 16.67 : 1; // 60fps baseline
+      lastTimeRef.current = currentTime;
       
       const rect = canvasRef.current.getBoundingClientRect();
       
@@ -72,30 +78,42 @@ export function GameCanvas({ players, food, currentPlayerId, onPlayerMove, onRes
       const directionY = mousePos.y - centerY;
       const distance = Math.sqrt(directionX * directionX + directionY * directionY);
       
-      if (distance > 10) { // Dead zone around center
-        // Calculate speed: larger cells move slower
-        const minSpeed = 1;
-        const maxSpeed = 4;
-        const speedReduction = (player.size - 15) / 100; // Reduce speed as size increases
-        const currentSpeed = Math.max(minSpeed, maxSpeed - speedReduction);
+      if (distance > 15) { // Larger dead zone for smoother movement
+        // Calculate speed based on cell size (Agar.io style)
+        const baseMoveSpeed = 2.5;
+        const sizeSpeedFactor = Math.pow(player.size / 15, -0.4); // Diminishing returns on size
+        const actualSpeed = baseMoveSpeed * sizeSpeedFactor * deltaTime;
         
-        // Normalize direction and apply speed
+        // Normalize direction
         const normalizedX = directionX / distance;
         const normalizedY = directionY / distance;
         
-        // Calculate new position
-        const velocityX = normalizedX * currentSpeed;
-        const velocityY = normalizedY * currentSpeed;
+        // Apply movement with smooth interpolation
+        const velocityX = normalizedX * actualSpeed;
+        const velocityY = normalizedY * actualSpeed;
         
-        const newX = Math.max(player.size/2, Math.min(800 - player.size/2, player.x + velocityX));
-        const newY = Math.max(player.size/2, Math.min(600 - player.size/2, player.y + velocityY));
+        // Boundary checking with proper collision
+        const worldWidth = 1200;
+        const worldHeight = 800;
+        const radius = player.size / 2;
         
-        onPlayerMove(newX, newY);
+        const newX = Math.max(radius, Math.min(worldWidth - radius, player.x + velocityX));
+        const newY = Math.max(radius, Math.min(worldHeight - radius, player.y + velocityY));
+        
+        // Throttle network updates for smoother movement
+        const networkUpdateInterval = 50; // Update server every 50ms
+        if (currentTime - lastNetworkUpdateRef.current > networkUpdateInterval) {
+          if (Math.abs(newX - player.x) > 0.1 || Math.abs(newY - player.y) > 0.1) {
+            onPlayerMove(newX, newY);
+            lastNetworkUpdateRef.current = currentTime;
+          }
+        }
       }
 
       animationRef.current = requestAnimationFrame(updatePosition);
     };
 
+    lastTimeRef.current = performance.now();
     animationRef.current = requestAnimationFrame(updatePosition);
 
     return () => {
