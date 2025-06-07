@@ -64,8 +64,8 @@ export function GameChat({ messages, onSendMessage, currentPlayerName }: GameCha
               No messages yet. Start chatting!
             </div>
           ) : (
-            messages.map((msg) => (
-              <div key={msg.id} className="text-gray-400">
+            messages.map((msg, index) => (
+              <div key={`message-${index}`} className="text-gray-400">
                 <span className={`font-semibold ${getPlayerColor(msg.playerUsername)}`}>
                   {msg.playerUsername === currentPlayerName ? 'You' : msg.playerUsername}:
                 </span>{' '}

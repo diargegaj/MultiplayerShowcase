@@ -91,12 +91,20 @@ export function useWebSocket() {
             break;
 
           case 'chatMessage':
-            setChatMessages(prev => [...prev, {
-              id: message.message.id,
-              message: message.message.message,
-              playerUsername: message.message.playerUsername,
-              timestamp: new Date(message.message.timestamp),
-            }]);
+            setChatMessages(prev => {
+              const newMessage = {
+                id: message.message.id,
+                message: message.message.message,
+                playerUsername: message.message.playerUsername,
+                timestamp: new Date(message.message.timestamp),
+              };
+              
+              // Prevent duplicate messages
+              if (!prev.find(msg => msg.id === newMessage.id)) {
+                return [...prev, newMessage];
+              }
+              return prev;
+            });
             break;
 
           case 'error':
@@ -147,6 +155,17 @@ export function useWebSocket() {
 
   const movePlayer = useCallback((x: number, y: number) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
+      // Update local state immediately for smooth movement
+      setGameState(prev => ({
+        ...prev,
+        players: prev.players.map(p => 
+          p.id === prev.currentPlayerId 
+            ? { ...p, x, y }
+            : p
+        ),
+      }));
+      
+      // Send to server
       wsRef.current.send(JSON.stringify({
         type: 'playerMove',
         x,

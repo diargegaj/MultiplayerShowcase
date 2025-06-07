@@ -37,19 +37,25 @@ export function GameCanvas({ players, currentPlayerId, onPlayerMove }: GameCanva
 
     const updatePosition = () => {
       const speed = 5;
-      let newX = currentPlayer.x;
-      let newY = currentPlayer.y;
+      const player = players.find(p => p.id === currentPlayerId);
+      if (!player) return;
+
+      let newX = player.x;
+      let newY = player.y;
 
       if (keys['w'] || keys['arrowup']) newY = Math.max(0, newY - speed);
       if (keys['s'] || keys['arrowdown']) newY = Math.min(500, newY + speed);
       if (keys['a'] || keys['arrowleft']) newX = Math.max(0, newX - speed);
       if (keys['d'] || keys['arrowright']) newX = Math.min(800, newX + speed);
 
-      if (newX !== currentPlayer.x || newY !== currentPlayer.y) {
+      if (newX !== player.x || newY !== player.y) {
+        console.log('Moving player from', player.x, player.y, 'to', newX, newY);
         onPlayerMove(newX, newY);
       }
 
-      animationRef.current = requestAnimationFrame(updatePosition);
+      if (Object.values(keys).some(Boolean)) {
+        animationRef.current = requestAnimationFrame(updatePosition);
+      }
     };
 
     if (Object.values(keys).some(Boolean)) {
@@ -61,7 +67,7 @@ export function GameCanvas({ players, currentPlayerId, onPlayerMove }: GameCanva
         cancelAnimationFrame(animationRef.current);
       }
     };
-  }, [keys, currentPlayer, onPlayerMove]);
+  }, [keys, players, currentPlayerId, onPlayerMove]);
 
   return (
     <div 
