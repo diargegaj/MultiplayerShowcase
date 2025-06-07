@@ -1,4 +1,4 @@
-import { users, gameRooms, players, chatMessages, type User, type InsertUser, type GameRoom, type InsertGameRoom, type Player, type InsertPlayer, type ChatMessage, type InsertChatMessage } from "@shared/schema";
+import { users, gameRooms, players, food, chatMessages, type User, type InsertUser, type GameRoom, type InsertGameRoom, type Player, type InsertPlayer, type Food, type InsertFood, type ChatMessage, type InsertChatMessage } from "@shared/schema";
 
 export interface IStorage {
   getUser(id: number): Promise<User | undefined>;
@@ -13,9 +13,17 @@ export interface IStorage {
   getPlayer(id: number): Promise<Player | undefined>;
   getPlayersByRoom(roomId: number): Promise<Player[]>;
   updatePlayerPosition(playerId: number, x: number, y: number): Promise<void>;
-  updatePlayerScore(playerId: number, score: number): Promise<void>;
+  updatePlayerStats(playerId: number, size: number, mass: number, score: number): Promise<void>;
+  setPlayerAlive(playerId: number, isAlive: boolean): Promise<void>;
   setPlayerConnected(playerId: number, isConnected: boolean): Promise<void>;
   removePlayer(playerId: number): Promise<void>;
+  respawnPlayer(playerId: number, x: number, y: number): Promise<void>;
+  
+  createFood(food: InsertFood): Promise<Food>;
+  getFood(id: number): Promise<Food | undefined>;
+  getFoodByRoom(roomId: number): Promise<Food[]>;
+  removeFood(foodId: number): Promise<void>;
+  spawnRandomFood(roomId: number, count: number): Promise<Food[]>;
   
   createChatMessage(message: InsertChatMessage): Promise<ChatMessage>;
   getChatMessagesByRoom(roomId: number): Promise<(ChatMessage & { playerUsername: string })[]>;
@@ -25,20 +33,24 @@ export class MemStorage implements IStorage {
   private users: Map<number, User>;
   private gameRooms: Map<number, GameRoom>;
   private players: Map<number, Player>;
+  private food: Map<number, Food>;
   private chatMessages: Map<number, ChatMessage>;
   private currentUserId: number;
   private currentRoomId: number;
   private currentPlayerId: number;
+  private currentFoodId: number;
   private currentMessageId: number;
 
   constructor() {
     this.users = new Map();
     this.gameRooms = new Map();
     this.players = new Map();
+    this.food = new Map();
     this.chatMessages = new Map();
     this.currentUserId = 1;
     this.currentRoomId = 1;
     this.currentPlayerId = 1;
+    this.currentFoodId = 1;
     this.currentMessageId = 1;
   }
 
@@ -64,6 +76,8 @@ export class MemStorage implements IStorage {
     const room: GameRoom = { 
       ...insertRoom, 
       id, 
+      maxPlayers: insertRoom.maxPlayers || 10,
+      isActive: insertRoom.isActive ?? true,
       createdAt: new Date() 
     };
     this.gameRooms.set(id, room);
@@ -82,7 +96,18 @@ export class MemStorage implements IStorage {
 
   async createPlayer(insertPlayer: InsertPlayer): Promise<Player> {
     const id = this.currentPlayerId++;
-    const player: Player = { ...insertPlayer, id };
+    const player: Player = { 
+      ...insertPlayer, 
+      id,
+      x: insertPlayer.x || 400,
+      y: insertPlayer.y || 300,
+      size: insertPlayer.size || 20,
+      mass: insertPlayer.mass || 100,
+      score: insertPlayer.score || 0,
+      isHost: insertPlayer.isHost ?? false,
+      isConnected: insertPlayer.isConnected ?? true,
+      isAlive: insertPlayer.isAlive ?? true,
+    };
     this.players.set(id, player);
     return player;
   }

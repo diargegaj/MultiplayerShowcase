@@ -24,9 +24,22 @@ export const players = pgTable("players", {
   color: text("color").notNull(),
   x: integer("x").notNull().default(200),
   y: integer("y").notNull().default(150),
+  size: integer("size").notNull().default(20),
+  mass: integer("mass").notNull().default(100),
   score: integer("score").notNull().default(0),
   isHost: boolean("is_host").notNull().default(false),
   isConnected: boolean("is_connected").notNull().default(true),
+  isAlive: boolean("is_alive").notNull().default(true),
+});
+
+export const food = pgTable("food", {
+  id: serial("id").primaryKey(),
+  roomId: integer("room_id").notNull(),
+  x: integer("x").notNull(),
+  y: integer("y").notNull(),
+  size: integer("size").notNull().default(5),
+  color: text("color").notNull(),
+  value: integer("value").notNull().default(1),
 });
 
 export const chatMessages = pgTable("chat_messages", {
@@ -50,6 +63,10 @@ export const insertPlayerSchema = createInsertSchema(players).omit({
   id: true,
 });
 
+export const insertFoodSchema = createInsertSchema(food).omit({
+  id: true,
+});
+
 export const insertChatMessageSchema = createInsertSchema(chatMessages).omit({
   id: true,
   timestamp: true,
@@ -64,6 +81,9 @@ export type InsertGameRoom = z.infer<typeof insertGameRoomSchema>;
 export type Player = typeof players.$inferSelect;
 export type InsertPlayer = z.infer<typeof insertPlayerSchema>;
 
+export type Food = typeof food.$inferSelect;
+export type InsertFood = z.infer<typeof insertFoodSchema>;
+
 export type ChatMessage = typeof chatMessages.$inferSelect;
 export type InsertChatMessage = z.infer<typeof insertChatMessageSchema>;
 
@@ -72,6 +92,11 @@ export type WebSocketMessage =
   | { type: 'playerJoined'; player: Player }
   | { type: 'playerLeft'; playerId: number }
   | { type: 'playerMoved'; playerId: number; x: number; y: number }
+  | { type: 'playerGrew'; playerId: number; size: number; mass: number; score: number }
+  | { type: 'playerDied'; playerId: number; killedBy?: number }
+  | { type: 'playerRespawned'; player: Player }
+  | { type: 'foodSpawned'; food: Food[] }
+  | { type: 'foodEaten'; foodId: number; playerId: number }
   | { type: 'chatMessage'; message: ChatMessage & { playerUsername: string } }
-  | { type: 'gameState'; players: Player[]; room: GameRoom }
+  | { type: 'gameState'; players: Player[]; food: Food[]; room: GameRoom }
   | { type: 'error'; message: string };
