@@ -60,23 +60,35 @@ export function GameCanvas({ players, food, currentPlayerId, onPlayerMove, onRes
       const player = players.find(p => p.id === currentPlayerId);
       if (!player || !player.isAlive) return;
 
-      // Calculate direction towards mouse
-      const centerX = 700; // Canvas center
-      const centerY = 450;
-      const targetX = mousePos.x;
-      const targetY = mousePos.y;
+      if (!canvasRef.current) return;
       
-      const deltaX = targetX - centerX;
-      const deltaY = targetY - centerY;
-      const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+      const rect = canvasRef.current.getBoundingClientRect();
       
-      if (distance > 10) { // Only move if mouse is away from center
-        const maxSpeed = Math.max(2, 8 - (player.size - 15) * 0.1); // Slower when bigger
-        const normalizedX = deltaX / distance;
-        const normalizedY = deltaY / distance;
+      // Convert mouse position to direction vector from center of screen
+      const centerX = rect.width / 2;
+      const centerY = rect.height / 2;
+      
+      const directionX = mousePos.x - centerX;
+      const directionY = mousePos.y - centerY;
+      const distance = Math.sqrt(directionX * directionX + directionY * directionY);
+      
+      if (distance > 10) { // Dead zone around center
+        // Calculate speed: larger cells move slower
+        const minSpeed = 1;
+        const maxSpeed = 4;
+        const speedReduction = (player.size - 15) / 100; // Reduce speed as size increases
+        const currentSpeed = Math.max(minSpeed, maxSpeed - speedReduction);
         
-        const newX = player.x + normalizedX * maxSpeed;
-        const newY = player.y + normalizedY * maxSpeed;
+        // Normalize direction and apply speed
+        const normalizedX = directionX / distance;
+        const normalizedY = directionY / distance;
+        
+        // Calculate new position
+        const velocityX = normalizedX * currentSpeed;
+        const velocityY = normalizedY * currentSpeed;
+        
+        const newX = Math.max(player.size/2, Math.min(800 - player.size/2, player.x + velocityX));
+        const newY = Math.max(player.size/2, Math.min(600 - player.size/2, player.y + velocityY));
         
         onPlayerMove(newX, newY);
       }
