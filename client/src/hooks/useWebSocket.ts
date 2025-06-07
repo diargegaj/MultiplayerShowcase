@@ -29,6 +29,7 @@ export function useWebSocket() {
   });
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [latency, setLatency] = useState(0);
+  const messageIdCounter = useRef(0);
 
   const connect = useCallback(() => {
     if (wsRef.current?.readyState === WebSocket.OPEN) return;
@@ -93,17 +94,13 @@ export function useWebSocket() {
           case 'chatMessage':
             setChatMessages(prev => {
               const newMessage = {
-                id: message.message.id,
+                id: messageIdCounter.current++,
                 message: message.message.message,
                 playerUsername: message.message.playerUsername,
                 timestamp: new Date(message.message.timestamp),
               };
               
-              // Prevent duplicate messages
-              if (!prev.find(msg => msg.id === newMessage.id)) {
-                return [...prev, newMessage];
-              }
-              return prev;
+              return [...prev, newMessage];
             });
             break;
 

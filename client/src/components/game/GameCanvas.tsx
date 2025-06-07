@@ -49,7 +49,6 @@ export function GameCanvas({ players, currentPlayerId, onPlayerMove }: GameCanva
       if (keys['d'] || keys['arrowright']) newX = Math.min(800, newX + speed);
 
       if (newX !== player.x || newY !== player.y) {
-        console.log('Moving player from', player.x, player.y, 'to', newX, newY);
         onPlayerMove(newX, newY);
       }
 
